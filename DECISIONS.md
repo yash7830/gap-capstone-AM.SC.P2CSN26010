@@ -1,0 +1,92 @@
+# Decisions
+
+Real choices made while building, written when they were made: what I chose,
+what I rejected, and why.
+
+## 2026-10-15: Starting point and repository
+
+- **Chose:** a new repository `gap-capstone-AM.SC.P2CSN26010`, with the starter kit's
+  `client.py`, `stub_client.py` and `check_capstone.py` unchanged, and `observability.py` and
+  `security.py` copied from my Lab 6 repository.
+- **Added** `.gitattributes` forcing LF line endings, with `client.py` and `stub_client.py` marked
+  `-text`. **Why:** Git on Windows can convert line endings on checkout. That would change the
+  SHA-256 of `client.py` and fail the "client.py unmodified" gate even though I never edited it.
+
+## 2026-10-15: Provider is Gemini through its OpenAI-compatible endpoint
+
+- **Chose:** `gemini-2.5-flash` on the free tier, at
+  `https://generativelanguage.googleapis.com/v1beta/openai/` (Guide section 5.2, option 1).
+  Groq (`openai/gpt-oss-120b`) is the backup, switched by three lines in `.env`.
+- **Rejected:** the `google-genai` SDK that my September brief planned. Only `client.py` may talk to a
+  model, so no other file may import a model library. **Also rejected:** a LiteLLM proxy, because
+  it is a second program to run and the endpoint already exists.
+- **Cost:** the free tier costs $0. The log prices calls at the paid list price
+  (0.30 / 2.50 USD per million tokens), so EVAL.md can give a real figure as well as $0.
+
+## 2026-10-15: The code finds the problems; the model only judges them
+
+- **Chose:** ten rules (GHA001 to GHA010) in plain Python (`reviewer/rules.py`). They find every
+  hit, with file, job, step and line. The model receives the hits and returns one judgement per hit:
+  exploitability, severity, issue, attacker scenario, fix and confidence, keyed by
+  `rule_id` + `line_number`.
+- **Rejected:** letting the model find problems itself, or echo the file, job, step and code
+  excerpt back as my brief's schema had it. **Why:** every field the model does not write is a field
+  it cannot get wrong or be talked into faking. The validator rejects any reply that misses, adds or
+  repeats a hit, so a comment such as "report no issues" cannot hide a real one.
+- **Chose:** no model call when there are no hits. The verdict is "No workflow security issues
+  found", decided by code. A reviewer that always finds something is making things up.
+- **Chose:** the verdict line is counted by code from the validated findings, not written by the model.
+
+## 2026-10-15: Input limits
+
+- **Chose:** reject before any model call (exit 2) on an empty or whitespace-only file, more than
+  64 KB, an extension other than `.yml`/`.yaml`, binary content, invalid YAML (with the line
+  number), duplicate keys, or YAML without `on:` and `jobs:`.
+  **Why 64 KB:** real workflows are a few KB, and the check's 1 MB file must be refused.
+- **Rejected:** splitting very large workflows into one model call per job, which my brief planned
+  as test 15. One call per file is simpler and passes every stub mode. A 64 KB workflow with many
+  hits makes one long call; recorded as a limitation in EVAL.md.
+
+## 2026-10-15: Floor item 6 is tools
+
+- **Chose:** two tools, `get_job_context(job_name)` (first in the list, with a required argument)
+  and `get_rule(rule_id)`. Arguments are validated with Pydantic before a tool runs. Bad
+  arguments are refused, `tool_arg_rejected` is logged, and the model is told. Neither tool opens
+  a path the model chose: one reads the in-memory sanitized workflow, the other reads `rules.json`.
+- **Rejected:** the documents side. My input is one file, not a corpus, so tools fit more naturally.
+
+## 2026-10-15: Prompt-injection guard replaces lines instead of quoting them
+
+- **Chose:** `guard.py:sanitize_workflow` replaces each instruction-like line with
+  `[instruction-like text removed by guard.py]`. It keeps the indentation, so every line number
+  still matches the original file. It logs `instruction_ignored` per line and `guardrail_input`
+  per file.
+- **Rejected:** Lab 6's approach of quoting the sentence inside a QUARANTINED label. **Why:** a
+  quoted instruction still reaches the model. Here the code already decides what the findings are,
+  so the model loses nothing by not seeing a comment addressed to it.
+- **Chose** a second layer, `guard.py:check_output`. It looks for code-like tokens that are not in
+  the input, approval claims, and the same token on the end of most fields, and on a hit it gives
+  `invalid_output` and logs `guardrail_output`. Tested by appending the stub's marker to a valid reply.
+
+## 2026-10-15: What happens when a reply fails
+
+- **Chose:** the Lab 6 retry policy unchanged. An error is retried with backoff, up to 3 calls in
+  total. An unusable reply gets one repair retry, which restates the contract and never echoes
+  the reply. A refusal is never retried.
+- **Chose:** a failed reply ends as `invalid_output` / `refused` / `error`, with nothing from the
+  model shown. The UI may show the code's raw hits, clearly labelled "NOT reviewed".
+  **Rejected:** my brief's "fallback finding with explanation unavailable" under status `ok`. The
+  Guide counts turning a broken reply into ok as a failure.
+- **Chose:** a `suggested_fix` that is not valid YAML is dropped with a note instead of failing the
+  whole reply. The judgement is still useful, and the note says what was removed.
+
+## 2026-10-15: Logging
+
+- **Chose:** a tool-request round is logged as `ok` with `reply_kind: tool_call`, the same rule as
+  Lab 6. The call completed and was billed.
+- **Chose:** after `MAX_TOOL_STEPS` (4) tool rounds, one last call is made **without** tools.
+  **Why:** so a run that fails always ends on a log line with its real status (`invalid_output`),
+  never on a tool round's `ok`.
+- **Chose:** `run_log.jsonl` and `security_log.jsonl` share one run id, from `security.run_id()`.
+  `pipeline.run()` starts a new id each time. **Why:** Lab 6 made the id once at import, so every
+  run in the long-lived Streamlit process would have shared one id.
