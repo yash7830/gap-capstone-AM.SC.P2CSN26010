@@ -33,15 +33,16 @@ UNKNOWN IS null, NOT 0
 import json
 import os
 import time
-import uuid
 from datetime import datetime, timezone
+
+import security
 
 # --------------------------------------------------------------------------
 # Your provider's published prices, in US dollars per MILLION tokens.
 #
 # Look them up on your provider's pricing page for the model you are actually
 # calling. If your free tier publishes no price, use the paid price of the
-# same or nearest model and say so in REPORT.md.
+# same or nearest model and say so in EVAL.md.
 #
 # Leaving these at 0.0 means every cost you report is 0.0, which answers the
 # client's question with a number you did not work for.
@@ -49,25 +50,25 @@ from datetime import datetime, timezone
 
 # PRICING, AND WHY THESE TWO NUMBERS
 #
-# This app calls openai/gpt-oss-120b on Groq. Groq's pricing page publishes
-# no rate for that model, so the brief's rule applies: use the paid price of
-# the nearest published model and say so in REPORT.md. The nearest published
-# model on that page is llama-3.3-70b-versatile, at 0.59 in / 0.79 out per
-# million tokens (read 2026-10-04).
+# The capstone calls gemini-2.5-flash on Google's free tier through its
+# OpenAI-compatible endpoint. The free tier is billed at $0, so the log
+# records the PAID list price instead: Google AI Studio pricing page,
+# gemini-2.5-flash, standard tier, text input 0.30 and output 2.50 per million
+# tokens (read 2026-10-15, https://ai.google.dev/gemini-api/docs/pricing).
+# EVAL.md reports both figures: $0 actually paid, and this list price.
 #
-# The 70b model is the larger-priced of the two, so every cost in the log is
-# an UPPER BOUND on what the 120b model actually costs. Over-stating cost to
-# a client is the safe direction to be wrong in.
-#
-# In USD per MILLION tokens. These two numbers are the only reason any cost
-# in the log is not zero, so they live in code where they can be seen.
-PRICE_IN_PER_MTOK = 0.59    # input / prompt tokens
-PRICE_OUT_PER_MTOK = 0.79   # output / completion tokens
+# Thinking tokens on Gemini 2.5 are billed as output, and the OpenAI-compatible
+# endpoint counts them in completion_tokens, so the output price covers them.
+PRICE_IN_PER_MTOK = 0.30    # input / prompt tokens
+PRICE_OUT_PER_MTOK = 2.50   # output / completion tokens (includes thinking)
 
 LOG_PATH = os.getenv("RUN_LOG_PATH", "run_log.jsonl")
 
-# One id per run of the program. Every line written by this process shares it.
-RUN_ID = "r-" + uuid.uuid4().hex[:6]
+# One id per run, shared with security_log.jsonl so both logs of one run can be
+# joined. Read at write time, not import time: the Streamlit UI keeps one
+# process alive across many runs, and pipeline.run() starts a new id each time.
+def current_run_id() -> str:
+    return security.run_id()
 
 
 def estimate_tokens(text: str) -> int:
@@ -110,7 +111,7 @@ def log_call(status, model, prompt_tokens, completion_tokens,
     """
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "run_id": RUN_ID,
+        "run_id": current_run_id(),
         "model": model,
         "status": status,
         "prompt_tokens": prompt_tokens,

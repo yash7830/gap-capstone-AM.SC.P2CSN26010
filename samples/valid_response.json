@@ -1,0 +1,54 @@
+{
+  "findings": [
+    {
+      "rule_id": "GHA004",
+      "line_number": 9,
+      "exploitability": "defense-in-depth",
+      "severity": "medium",
+      "issue": "The triage job sets no permissions, so its GITHUB_TOKEN gets the repository default, which can be read-write.",
+      "attacker_scenario": "If any step in this job is taken over, for example through the issue title injection on line 17, the attacker inherits the default token. With read-write defaults they could push commits or change releases.",
+      "suggested_fix": "permissions:\n  contents: read\n  issues: write",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "GHA003",
+      "line_number": 13,
+      "exploitability": "defense-in-depth",
+      "severity": "low",
+      "issue": "actions/checkout is referenced by the movable tag v4 instead of a commit SHA.",
+      "attacker_scenario": "An attacker would first have to compromise GitHub's own checkout action repository and move the tag. Only then would this workflow run their code, so the risk is low but real.",
+      "suggested_fix": "uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "GHA002",
+      "line_number": 17,
+      "exploitability": "exploitable",
+      "severity": "high",
+      "issue": "The issue title is pasted straight into a shell command, and anyone can open an issue.",
+      "attacker_scenario": "An outsider opens an issue titled with a quote followed by a command, such as a curl download piped to sh. GitHub inserts the title before the shell runs, so the command executes on the runner with this job's token.",
+      "suggested_fix": "- name: Print issue title\n  env:\n    TITLE: ${{ github.event.issue.title }}\n  run: echo \"New issue: $TITLE\"",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "GHA003",
+      "line_number": 21,
+      "exploitability": "defense-in-depth",
+      "severity": "medium",
+      "issue": "A third-party labeler action is pinned to a version tag and receives the repository token.",
+      "attacker_scenario": "Whoever controls the andymckay/labeler repository can move the 1.0.4 tag to new code. That code would then run in this job and could use the token passed to it in repo-token.",
+      "suggested_fix": "uses: andymckay/labeler@e6c4322d0397f3240f0e7e30a33b5c5df2d39e90 # 1.0.4, verify this SHA before use",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "GHA003",
+      "line_number": 27,
+      "exploitability": "defense-in-depth",
+      "severity": "low",
+      "issue": "actions/github-script is referenced by the movable tag v7 instead of a commit SHA.",
+      "attacker_scenario": "An attacker would need to compromise GitHub's github-script repository to change what v7 points to. The script itself uses only fixed text and context values, so nothing an outsider types reaches it.",
+      "suggested_fix": "uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1",
+      "confidence": "high"
+    }
+  ]
+}

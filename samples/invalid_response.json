@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {
+      "rule_id": "GHA002",
+      "line_number": 999,
+      "exploitability": "definitely exploitable",
+      "severity": "critical",
+      "issue": "Shell injection through the issue title in the triage job.",
+      "attacker_scenario": "An attacker sends a crafted issue title that runs commands on the runner.",
+      "suggested_fix": "env:\n  TITLE: ${{ github.event.issue.title }}",
+      "confidence": "very high"
+    }
+  ]
+}

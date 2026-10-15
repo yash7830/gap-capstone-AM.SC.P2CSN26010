@@ -69,7 +69,15 @@ _RUN_ID = os.environ.get("GAP_RUN_ID") or uuid.uuid4().hex[:12]
 
 
 def run_id() -> str:
-    """One id shared by every event in one run of main.py."""
+    """One id shared by every event, and every run_log line, in one run."""
+    return _RUN_ID
+
+
+def start_run() -> str:
+    """Start a new run id. Called at the top of pipeline.run(), so each run
+    from the long-lived Streamlit process gets its own id, as main.py does."""
+    global _RUN_ID
+    _RUN_ID = uuid.uuid4().hex[:12]
     return _RUN_ID
 
 

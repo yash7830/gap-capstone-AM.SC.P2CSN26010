@@ -1,0 +1,6 @@
+{
+  "sample_input": "samples/inputs/sample_ok.yml",
+  "injected_input": "samples/inputs/sample_injected.yml",
+  "floor_item_6": "tools",
+  "ui_command": "streamlit run app.py"
+}
