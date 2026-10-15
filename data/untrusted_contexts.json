@@ -1,0 +1,18 @@
+{
+  "_comment": "Expressions an outsider can control. Regexes, matched against the text inside ${{ }}. Source: GitHub Security Lab, 'Keeping your GitHub Actions and workflows secure Part 2: Untrusted input'.",
+  "patterns": [
+    "github\\.event\\.issue\\.(title|body)",
+    "github\\.event\\.pull_request\\.(title|body)",
+    "github\\.event\\.pull_request\\.head\\.(ref|label)",
+    "github\\.event\\.pull_request\\.head\\.repo\\.default_branch",
+    "github\\.event\\.comment\\.body",
+    "github\\.event\\.review\\.body",
+    "github\\.event\\.review_comment\\.body",
+    "github\\.event\\.discussion\\.(title|body)",
+    "github\\.event\\.pages\\.[^ ]*\\.page_name",
+    "github\\.event\\.commits\\.[^ ]*\\.(message|author\\.(email|name))",
+    "github\\.event\\.head_commit\\.(message|author\\.(email|name))",
+    "github\\.event\\.workflow_run\\.(head_branch|display_title|head_commit\\.(message|author\\.(email|name)))",
+    "github\\.head_ref"
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "GHA001": {
+    "title": "pull_request_target checks out pull request code",
+    "default_severity": "high",
+    "description": "The workflow runs on pull_request_target, which has the base repository's secrets and a write token, and it checks out the head of the pull request. Anything the PR author wrote (build scripts, tests, package.json hooks) can then run with those privileges.",
+    "llm_question": "Are secrets or a write token reachable in this job, and is the checked-out PR code executed (build, test, install, scripts)?",
+    "recommended_fix": "Split into two workflows: an unprivileged 'pull_request' workflow that builds and tests the PR code, and a separate privileged workflow (workflow_run) that never executes PR code. If pull_request_target is needed, do not check out the PR head."
+  },
+  "GHA002": {
+    "title": "Untrusted expression inside a run script",
+    "default_severity": "high",
+    "description": "An attacker-controlled value (issue or PR title/body, comment body, branch name, commit message) is placed with ${{ }} directly into a shell or script. GitHub substitutes the text before the shell runs, so quotes or $(...) in that value become commands.",
+    "llm_question": "For the triggers of this workflow, can an outsider control this value? What could the injected command reach (secrets, token permissions)?",
+    "recommended_fix": "Pass the value through an environment variable and use it quoted: env: TITLE: ${{ github.event.issue.title }} then run: echo \"$TITLE\"."
+  },
+  "GHA003": {
+    "title": "Action not pinned to a full commit SHA",
+    "default_severity": "medium",
+    "description": "The action is referenced by a tag or branch (for example @v2 or @main). Tags and branches can be moved, so a compromised action repository can change the code your workflow runs, as happened with tj-actions/changed-files in 2025.",
+    "llm_question": "Is this exploitable in this workflow or a defence-in-depth issue? First-party actions (actions/*, github/*) are lower risk than third-party ones; what secrets does this step see?",
+    "recommended_fix": "Pin to the full 40-character commit SHA of a reviewed release and keep the tag as a comment: uses: owner/action@<40-char-sha> # v2.1.0. Let Dependabot update the pin."
+  },
+  "GHA004": {
+    "title": "GITHUB_TOKEN permissions too broad or not set",
+    "default_severity": "medium",
+    "description": "The job either has permissions: write-all or no permissions block at the workflow or job level, so the GITHUB_TOKEN gets the repository default, which can be read-write for everything.",
+    "llm_question": "Which steps in this job actually need write access? What is the least-privilege permissions block?",
+    "recommended_fix": "Add an explicit least-privilege block, starting from permissions: contents: read, and grant only the specific write scopes a job needs (for example issues: write)."
+  },
+  "GHA005": {
+    "title": "Secret printed or written to a file",
+    "default_severity": "high",
+    "description": "A secret is echoed, printed or written to a file. GitHub masks exact secret values in logs, but masking fails for transformed values (base64, split strings) and files can be uploaded as artifacts.",
+    "llm_question": "Can the secret leak despite masking (transformation, artifact upload, file readable by later steps)? Who can read the logs or artifacts?",
+    "recommended_fix": "Never print secrets. Pass them to tools through environment variables or stdin, and use ::add-mask:: for derived values."
+  },
+  "GHA006": {
+    "title": "workflow_run downloads artifacts from another run",
+    "default_severity": "high",
+    "description": "A privileged workflow_run workflow downloads artifacts produced by a triggering run, which may come from a fork pull request. If the artifact content is executed or trusted, the PR author controls privileged code or data.",
+    "llm_question": "Can the triggering run come from a fork PR? Is the artifact executed, sourced, or used in a command, or only displayed?",
+    "recommended_fix": "Treat artifacts as untrusted data: extract to a temporary directory, validate the content, never execute it, and do not pass it into shell commands unquoted."
+  },
+  "GHA007": {
+    "title": "Untrusted input written to GITHUB_ENV, GITHUB_OUTPUT or GITHUB_PATH",
+    "default_severity": "high",
+    "description": "Attacker-controlled text is appended to $GITHUB_ENV, $GITHUB_OUTPUT or $GITHUB_PATH. A newline in that text can define extra environment variables (for example LD_PRELOAD or NODE_OPTIONS) or paths for every later step.",
+    "llm_question": "Is the written value attacker-controlled for these triggers, and what do later steps do with the environment?",
+    "recommended_fix": "Do not write untrusted values to these files. If needed, use a random heredoc delimiter, or validate the value against a strict pattern first."
+  },
+  "GHA008": {
+    "title": "Self-hosted runner used for pull requests",
+    "default_severity": "high",
+    "description": "A job triggered by pull requests runs on a self-hosted runner. In a public repository any fork PR can run code on that machine, and self-hosted runners are often persistent, so the compromise survives the job.",
+    "llm_question": "Is the repository likely public (fork PRs)? Is the runner ephemeral? What does the job have access to?",
+    "recommended_fix": "Use GitHub-hosted runners for pull request jobs, or require approval for fork PRs and use ephemeral, isolated self-hosted runners."
+  },
+  "GHA009": {
+    "title": "Remote script piped into a shell",
+    "default_severity": "medium",
+    "description": "A script is downloaded and executed in one step (curl ... | bash) without checking a checksum or signature. Whoever controls that URL controls code running in your workflow.",
+    "llm_question": "How trusted is this URL and what does the job have access to (secrets, write token)?",
+    "recommended_fix": "Download to a file, verify a pinned SHA-256 checksum (sha256sum -c), then execute; or use a pinned action or package instead."
+  },
+  "GHA010": {
+    "title": "Reusable workflow from another repository",
+    "default_severity": "info",
+    "description": "The job calls a reusable workflow stored in another repository. Its content is not part of this input, so its behaviour cannot be reviewed here.",
+    "llm_question": "The called workflow's content is not available. Answer 'cannot determine' for exploitability and say what should be reviewed; never guess what it does.",
+    "recommended_fix": "Review the called workflow, pin it to a full commit SHA, and pass only the secrets it needs (avoid secrets: inherit)."
+  }
+}

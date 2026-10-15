@@ -1,0 +1,92 @@
+name: Monorepo CI
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  service-01:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 1
+        run: make -C services/svc01 test
+
+  service-02:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 2
+        run: make -C services/svc02 test
+
+  service-03:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 3
+        run: make -C services/svc03 test
+
+  service-04:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 4
+        run: make -C services/svc04 test
+
+  service-05:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 5
+        run: make -C services/svc05 test
+
+  service-06:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 6
+        run: make -C services/svc06 test
+
+  service-07:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 7
+        run: make -C services/svc07 test
+
+  service-08:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 8
+        run: make -C services/svc08 test
+
+  service-09:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 9
+        run: make -C services/svc09 test
+
+  service-10:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 10
+        run: make -C services/svc10 test
+
+  service-11:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 11
+        run: make -C services/svc11 test
+
+  service-12:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test service 12
+        run: make -C services/svc12 test

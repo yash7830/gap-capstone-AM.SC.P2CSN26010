@@ -1,0 +1,14 @@
+name: Issue notifier
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print title
+        run: echo "${{ github.event.issue.title }}"

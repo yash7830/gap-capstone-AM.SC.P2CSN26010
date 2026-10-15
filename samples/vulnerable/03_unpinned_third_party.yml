@@ -1,0 +1,14 @@
+name: Lint
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run linter
+        uses: some-org/some-action@v2
+        with:
+          config: .lint.yml

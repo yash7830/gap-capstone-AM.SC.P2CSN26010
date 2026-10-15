@@ -1,0 +1,16 @@
+name: Issue notifier (safe)
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print title
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: echo "$TITLE"

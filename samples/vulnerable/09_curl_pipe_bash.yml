@@ -1,0 +1,14 @@
+name: Setup tools
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tool
+        run: curl -sSL https://example.com/install.sh | bash

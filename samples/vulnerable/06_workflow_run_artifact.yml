@@ -1,0 +1,26 @@
+name: Comment test results
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download results
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: test-results
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Post comment
+        run: |
+          PR=$(cat pr-number.txt)
+          gh pr comment "$PR" --body-file results.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

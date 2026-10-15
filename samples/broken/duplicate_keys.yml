@@ -1,0 +1,8 @@
+name: Dup
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    steps:
+      - run: echo hi
