@@ -1,0 +1,7 @@
+# Keep LF everywhere so client.py and stub_client.py stay byte-identical
+# to the course copies (check_capstone.py compares their SHA-256).
+* text=auto eol=lf
+client.py -text
+stub_client.py -text
+*.docx binary
+*.pdf binary
