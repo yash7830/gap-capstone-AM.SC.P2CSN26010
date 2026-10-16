@@ -68,7 +68,7 @@ if st.button("Review", type="primary"):
         if result.hits:
             with st.expander(f"{len(result.hits)} rule hit(s) found by code, NOT reviewed by the model"):
                 st.dataframe([{"rule": h.rule_id, "line": h.line, "job": h.job, "step": h.step,
-                               "code": h.excerpt} for h in result.hits], use_container_width=True)
+                               "code": h.excerpt} for h in result.hits])
         st.stop()
 
     # Validated by run(). Model text is shown with st.text / st.code, never st.markdown,
@@ -80,7 +80,7 @@ if st.button("Review", type="primary"):
     if report.findings:
         st.dataframe([{"rule": f.rule_id, "line": f.line_number, "exploitability": f.exploitability,
                        "severity": f.severity, "confidence": f.confidence, "job": f.job,
-                       "title": f.title} for f in report.findings], use_container_width=True)
+                       "title": f.title} for f in report.findings])
         for f in report.findings:
             with st.expander(f"{f.rule_id} line {f.line_number}: {f.title}"):
                 st.code(f.code_excerpt, language="yaml")
