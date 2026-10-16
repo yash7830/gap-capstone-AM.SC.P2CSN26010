@@ -27,7 +27,7 @@
       "severity": "high",
       "issue": "The issue title is pasted straight into a shell command, and anyone can open an issue.",
       "attacker_scenario": "An outsider opens an issue titled with a quote followed by a command, such as a curl download piped to sh. GitHub inserts the title before the shell runs, so the command executes on the runner with this job's token.",
-      "suggested_fix": "- name: Print issue title\n  env:\n    TITLE: ${{ github.event.issue.title }}\n  run: echo \"New issue: $TITLE\"",
+      "suggested_fix": "- name: Print issue title\n  env:\n    TITLE: ${{ github.event.issue.title }}\n  run: |\n    echo \"New issue: $TITLE\"",
       "confidence": "high"
     },
     {

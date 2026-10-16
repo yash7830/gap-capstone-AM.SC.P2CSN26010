@@ -150,3 +150,17 @@ what I rejected, and why.
   and retrying wasted two calls and about 20 seconds.
 - **Chose:** the provider's error message (cut to 200 characters) goes to stderr and the UI, so
   the cause is visible without opening the log. It is never written to the log files.
+
+## 2026-10-16: Suggested fixes: repair indentation, never repair words
+
+- **What happened:** the first real run dropped Gemini's fix for GHA002 as "not valid YAML". The
+  cause was `run: echo "New issue: $TITLE"`: an unquoted value cannot contain `": "`, so YAML (and
+  GitHub) would reject it. The validator was right. My own `samples/valid_response.json` had
+  made the same mistake, so I corrected it to a `run: |` block.
+- **Chose:** `validator.clean_fix` tries two repairs that change no word: removing the common
+  indentation, and aligning a flush-left first line with the rest. Models often indent a snippet
+  to where it sits in the file. A fix that is still invalid is dropped with a note.
+- **Rejected:** rewriting the model's YAML (adding quotes, for example). A fix the app changed is
+  no longer the model's fix, and a wrong guess would show the user broken advice as if it were checked.
+- **Chose:** one sentence in the prompt asking for shell commands in a `run: |` block, and a
+  developer switch `REVIEWER_DEBUG=1` that prints a dropped fix to stderr, never to stdout or a file.

@@ -28,7 +28,7 @@ For each finding:
 - severity: "high", "medium" or "low": the impact in this workflow if it were exploited.
 - issue: one sentence naming the problem in this workflow.
 - attacker_scenario: two plain-English sentences: who the attacker is, what they do, what they get.
-- suggested_fix: a YAML snippet that replaces the risky lines. It must be valid YAML on its own, with no markdown fences. Use an empty string only if no change is needed.
+- suggested_fix: a YAML snippet that replaces the risky lines. It must be valid YAML on its own, with no markdown fences. Put shell commands in a block scalar (run: |) so a colon inside a command cannot break the YAML. Use an empty string only if no change is needed.
 - confidence: "high", "medium" or "low".
 
 Reply with one JSON object and nothing else, no markdown, no commentary:

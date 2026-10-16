@@ -13,7 +13,10 @@ valid YAML is dropped and a note says so.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
+import textwrap
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,13 +63,39 @@ def looks_like_refusal(text: str) -> bool:
     return any(p in lowered for p in REFUSAL_PHRASES)
 
 
-def _fix_is_yaml(fix: str) -> bool:
-    body = re.sub(r"^```(?:ya?ml)?\s*|\s*```\s*$", "", fix.strip(), flags=re.I)
+def _parses(text: str) -> bool:
     try:
-        YAML(typ="safe", pure=True).load(body)
+        YAML(typ="safe", pure=True).load(text)
         return True
     except Exception:  # noqa: BLE001 - any parser failure means "not valid YAML"
         return False
+
+
+def clean_fix(fix: str) -> str | None:
+    """The fix as valid YAML, or None if it cannot be made valid.
+
+    Models often indent a snippet to where it sits in the file, but leave the
+    first line flush left (or indent every line). Two repairs are tried, and
+    neither changes a single word:
+      1. remove the indentation common to all lines (textwrap.dedent);
+      2. give the first line the same indentation as the rest, then dedent.
+    """
+    body = re.sub(r"^```(?:ya?ml)?[ \t]*\n?|\n?[ \t]*```\s*$", "", fix.strip("\n"), flags=re.I)
+    body = body.replace("\t", "  ").rstrip()
+    candidates = [textwrap.dedent(body)]
+    lines = body.split("\n")
+    rest = [l for l in lines[1:] if l.strip()]
+    if rest:
+        indent = min(len(l) - len(l.lstrip()) for l in rest)
+        if lines[0].strip() and len(lines[0]) - len(lines[0].lstrip()) < indent:
+            first = lines[0].strip()
+            # a list item's keys sit 2 deeper than its dash
+            pad = indent - 2 if first.startswith("- ") and indent >= 2 else indent
+            candidates.append(textwrap.dedent("\n".join([" " * pad + first] + lines[1:])))
+    for c in candidates:
+        if c.strip() and _parses(c):
+            return c
+    return None
 
 
 def check_reply(content: str, hits: list[Hit], source_text: str) -> Checked:
@@ -118,7 +147,15 @@ def check_reply(content: str, hits: list[Hit], source_text: str) -> Checked:
     # Repair, not rejection: a fix that is not YAML is dropped with a note.
     notes = []
     for f in review.findings:
-        if f.suggested_fix.strip() and not _fix_is_yaml(f.suggested_fix):
+        if not f.suggested_fix.strip():
+            continue
+        cleaned = clean_fix(f.suggested_fix)
+        if cleaned is None:
+            if os.getenv("REVIEWER_DEBUG"):        # developer switch: see what was dropped (stderr only)
+                print(f"[debug] dropped fix for {f.rule_id} line {f.line_number}:\n{f.suggested_fix}",
+                      file=sys.stderr)
             f.suggested_fix = ""
             notes.append(f"Suggested fix for {f.rule_id} line {f.line_number} was dropped: it was not valid YAML.")
+        else:
+            f.suggested_fix = cleaned
     return Checked("ok", review=review, notes=notes)

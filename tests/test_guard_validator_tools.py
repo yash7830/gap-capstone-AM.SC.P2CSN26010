@@ -181,3 +181,37 @@ def test_tools_return_data(ctx):
     assert "github.event.issue.title" in job["yaml_with_line_numbers"]
     assert box.run("get_rule", {"rule_id": "GHA002"})["default_severity"] == "high"
     assert box.run("get_job_context", {"job_name": "nope"})["error"] == "refused"
+
+
+# ---- suggested_fix repair ---------------------------------------------------
+
+from reviewer.validator import clean_fix  # noqa: E402
+
+
+@pytest.mark.parametrize("fix", [
+    # first line flush left, the rest indented as in the file
+    "- name: Print issue title\n        env:\n          TITLE: ${{ github.event.issue.title }}\n"
+    "        run: |\n          echo \"New issue: $TITLE\"",
+    # every line indented as in the file
+    "      - name: Print issue title\n        env:\n          TITLE: x\n        run: echo \"$TITLE\"",
+    # wrapped in a fence
+    "```yaml\npermissions:\n  contents: read\n```",
+    # first line a key, rest deeper
+    "triage:\n        permissions:\n          contents: read",
+])
+def test_fix_repaired(fix):
+    assert clean_fix(fix) is not None
+
+
+def test_fix_repair_changes_no_words():
+    fix = "- name: Print issue title\n        env:\n          TITLE: x\n        run: echo \"$TITLE\""
+    assert clean_fix(fix).split() == fix.split()
+
+
+@pytest.mark.parametrize("fix", [
+    "env:\n  TITLE: [unclosed\n run: x", "key: : :\n  - [", "\t\t{",
+    # what gemini-3.8-flash really sent on 16 Oct: ": " inside an unquoted value is not YAML
+    "- name: P\n  env:\n    TITLE: ${{ github.event.issue.title }}\n  run: echo \"New issue: $TITLE\"",
+])
+def test_hopeless_fix_still_dropped(fix):
+    assert clean_fix(fix) is None
