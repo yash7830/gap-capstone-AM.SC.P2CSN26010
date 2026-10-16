@@ -4,6 +4,8 @@ Carried forward from Lab 6 main.py: one call writes exactly one run_log line
 (call_model), a retry is its own call and its own line, and the retry policy:
 
     the call raises          retry with backoff, up to MAX_ERROR_CALLS calls -> error
+                             (only if a retry can help: 429, 5xx, network, or no
+                             status at all; a 400/401/403/404 stops at once)
     the reply is unusable    one repair retry, then                           -> invalid_output
     the model refuses        no retry                                         -> refused
     the model asks for tools run them (validated), up to MAX_TOOL_STEPS rounds
@@ -77,6 +79,28 @@ def backoff_delay(error_calls: int, retry_after: float | None) -> float:
     return min(delay, BACKOFF_CEILING_S)
 
 
+def is_retryable(exc: BaseException) -> bool:
+    """A retry can only help a rate limit, a server fault or a network failure.
+    A 400 (bad request) or 404 (unknown model) fails the same way every time."""
+    code = getattr(exc, "status_code", None)
+    return code is None or code == 429 or code >= 500
+
+
+def _tool_call_dict(call: Any) -> dict:
+    """One tool call, as it goes back in the assistant message.
+
+    Kept EXACTLY as the provider sent it, extra fields included. Gemini 3 puts
+    a thought signature in `extra_content` and rejects the next request (400)
+    if it is missing.
+    """
+    data = call.model_dump(exclude_none=True) if hasattr(call, "model_dump") else {}
+    fn = getattr(call, "function", None)
+    data.update(id=str(getattr(call, "id", "")), type="function",
+                function={"name": str(getattr(fn, "name", "")),
+                          "arguments": str(getattr(fn, "arguments", "") or "")})
+    return data
+
+
 def _extra_params() -> dict:
     """Optional provider knobs from .env, passed only when set."""
     effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
@@ -99,16 +123,17 @@ def call_model(client: Any, model_name: str, messages: list[dict], *, attempt: i
         except Exception as exc:  # noqa: BLE001 - any provider failure is an error line
             failure = exc
 
-    content, tool_calls = None, []
+    content, tool_calls, raw_calls, message_extra = None, [], [], {}
     if failure is None:
         try:
             message = response.choices[0].message
             content = getattr(message, "content", None)
+            message_extra = dict(getattr(message, "model_extra", None) or {})
             for call in getattr(message, "tool_calls", None) or []:
-                fn = getattr(call, "function", None)
-                tool_calls.append({"id": str(getattr(call, "id", "")),
-                                   "name": str(getattr(fn, "name", "")),
-                                   "arguments": str(getattr(fn, "arguments", "") or "")})
+                raw_calls.append(_tool_call_dict(call))
+                fn = raw_calls[-1]["function"]
+                tool_calls.append({"id": raw_calls[-1]["id"], "name": fn["name"],
+                                   "arguments": fn["arguments"]})
         except (AttributeError, IndexError, TypeError) as exc:
             failure = exc
 
@@ -116,10 +141,14 @@ def call_model(client: Any, model_name: str, messages: list[dict], *, attempt: i
 
     if failure is not None:
         # No reply arrived, nothing was billed: tokens and cost are null, not 0.
+        code = getattr(failure, "status_code", None)
         log_call(status="error", prompt_tokens=None, completion_tokens=None, cost_usd=None,
                  tokens_estimated=False, failure_kind="exception",
-                 error_type=type(failure).__name__, reply_chars=None, **common)
-        return {"status": "error", "retry_after": retry_after_seconds(failure)}
+                 error_type=type(failure).__name__, error_status=code, reply_chars=None, **common)
+        detail = " ".join(str(failure).split())[:200]   # provider's message; never the key or prompt
+        return {"status": "error", "retry_after": retry_after_seconds(failure),
+                "retryable": is_retryable(failure),
+                "reason": f"{type(failure).__name__}" + (f" {code}" if code else "") + f": {detail}"}
 
     model_used = getattr(response, "model", None) or model_name or "unknown"
     common["model"] = model_used
@@ -133,10 +162,9 @@ def call_model(client: Any, model_name: str, messages: list[dict], *, attempt: i
                  cost_usd=estimate_cost(pin, pout), tokens_estimated=est,
                  failure_kind=None, reply_chars=len(asked), reply_kind="tool_call",
                  tool_calls=len(tool_calls), **common)
-        assistant = {"role": "assistant", "content": content if isinstance(content, str) else None,
-                     "tool_calls": [{"id": c["id"], "type": "function",
-                                     "function": {"name": c["name"], "arguments": c["arguments"]}}
-                                    for c in tool_calls]}
+        assistant = {**message_extra, "role": "assistant",
+                     "content": content if isinstance(content, str) else None,
+                     "tool_calls": raw_calls}
         return {"status": "tool_calls", "calls": tool_calls, "assistant": assistant}
 
     if tool_calls and not offer_tools:
@@ -198,11 +226,15 @@ def review_with_model(messages: list[dict], toolbox: ToolBox, hits: list[Hit],
 
         if status == "error":
             error_calls += 1
+            if not out.get("retryable", True):
+                return Outcome("error", reason=out["reason"] + " (not retried: a retry cannot fix it)",
+                               calls=attempt)
             if error_calls < MAX_ERROR_CALLS:
                 time.sleep(backoff_delay(error_calls, out.get("retry_after")))
                 phase = "backoff"
                 continue
-            return Outcome("error", reason=f"the model call failed {error_calls} times", calls=attempt)
+            return Outcome("error", reason=f"the model call failed {error_calls} times; last: {out['reason']}",
+                           calls=attempt)
 
         # invalid_output: one repair retry, then stop.
         if repairs < MAX_REPAIR_RETRIES and out.get("checked") is not None:
