@@ -50,17 +50,18 @@ import security
 
 # PRICING, AND WHY THESE TWO NUMBERS
 #
-# The capstone calls gemini-2.5-flash on Google's free tier through its
+# The capstone calls gemini-3.8-flash on Google's free tier through its
 # OpenAI-compatible endpoint. The free tier is billed at $0, so the log
-# records the PAID list price instead: Google AI Studio pricing page,
-# gemini-2.5-flash, standard tier, text input 0.30 and output 2.50 per million
-# tokens (read 2026-10-15, https://ai.google.dev/gemini-api/docs/pricing).
+# records the PAID list price instead: gemini-3.8-flash standard tier, text
+# input 0.75 and output 3.75 USD per million tokens, valid to 31 Dec 2026
+# (read 2026-10-16, https://ai.google.dev/gemini-api/docs/pricing, summarised
+# at https://eesel.ai/blog/gemini-3-8-flash-pricing).
 # EVAL.md reports both figures: $0 actually paid, and this list price.
 #
-# Thinking tokens on Gemini 2.5 are billed as output, and the OpenAI-compatible
-# endpoint counts them in completion_tokens, so the output price covers them.
-PRICE_IN_PER_MTOK = 0.30    # input / prompt tokens
-PRICE_OUT_PER_MTOK = 2.50   # output / completion tokens (includes thinking)
+# Thinking tokens are billed as output and are counted in completion_tokens,
+# so the output price covers them.
+PRICE_IN_PER_MTOK = 0.75    # input / prompt tokens
+PRICE_OUT_PER_MTOK = 3.75   # output / completion tokens (includes thinking)
 
 LOG_PATH = os.getenv("RUN_LOG_PATH", "run_log.jsonl")
 

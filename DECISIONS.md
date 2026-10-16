@@ -14,7 +14,7 @@ what I rejected, and why.
 
 ## 2026-10-15: Provider is Gemini through its OpenAI-compatible endpoint
 
-- **Chose:** `gemini-2.5-flash` on the free tier, at
+- **Chose (changed 2026-10-16, see below):** `gemini-2.5-flash` on the free tier, at
   `https://generativelanguage.googleapis.com/v1beta/openai/` (Guide section 5.2, option 1).
   Groq (`openai/gpt-oss-120b`) is the backup, switched by three lines in `.env`.
 - **Rejected:** the `google-genai` SDK that my September brief planned. Only `client.py` may talk to a
@@ -122,3 +122,15 @@ what I rejected, and why.
 - **Chose:** the UI can review one of the repository's sample files as well as an upload. It is
   quicker in the viva, and it lets `tests/test_app.py` drive the real UI with Streamlit's `AppTest`.
   The sample goes through the same `run()` as an upload.
+
+## 2026-10-16: Model changed from gemini-2.5-flash to gemini-3.8-flash
+
+- **What happened:** my first real call returned `NotFoundError` three times, and the run correctly
+  ended `error` with the code's hits shown as "NOT reviewed". Since 18 Sep 2026 Google serves the
+  2.5 models only to accounts that used them recently, and mine had not.
+- **Chose:** `gemini-3.8-flash`, which is on my key's model list and is Google's recommended
+  Flash model. **Rejected:** `gemini-flash-latest`, because an alias can point to a different model
+  between my EVAL runs and the viva. A fixed name keeps the results reproducible.
+- **Cost constants** in `observability.py` changed to 0.75 / 3.75 USD per million tokens. The change
+  was one line in `.env` plus the prices, and no code: that is what routing every call through
+  `client.py` buys.
