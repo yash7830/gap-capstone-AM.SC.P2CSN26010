@@ -90,3 +90,35 @@ what I rejected, and why.
 - **Chose:** `run_log.jsonl` and `security_log.jsonl` share one run id, from `security.run_id()`.
   `pipeline.run()` starts a new id each time. **Why:** Lab 6 made the id once at import, so every
   run in the long-lived Streamlit process would have shared one id.
+
+## 2026-10-16: Large workflows are reviewed in parts after all
+
+- **Changed my mind** on yesterday's "one call per file". **Chose:**
+  `pipeline.chunk_hits` groups hits by job and packs whole jobs into parts of at most
+  `MAX_HITS_PER_CALL` (25). Each part is one model review, with its own retries. If any part
+  fails, the whole run fails with that part's status, and the message says "part N of M".
+- **Why:** a 64 KB workflow can have 60+ hits. One reply covering all of them is long, slow and
+  more likely to drop one, and `ModelReview` allows at most 60 findings. A half-reviewed file is
+  never shown as if it were reviewed.
+- **Cost:** a big file now makes several calls. That shows in `run_log.jsonl`: one line per call,
+  all with the same `run_id`.
+
+## 2026-10-16: Severity and confidence are separate types
+
+- **Chose:** `Severity` and `Confidence` as two `Literal` types in `schema.py`, where yesterday
+  they shared one type, `Level`.
+- **Why:** they mean different things (impact vs. how sure the model is). With one shared type,
+  adding "critical" to severity would have silently allowed confidence "critical" too.
+
+## 2026-10-16: A bug ends with a status, not a traceback
+
+- **Chose:** `main.py` catches any unexpected exception, prints the reason to stderr and prints
+  `error` (exit 1). The UI shows the same case as "No result (error)".
+- **Known gap:** if the bug happens after a model call already logged `ok`, the last
+  `run_log.jsonl` line still says `ok`. No such bug is known; written down so it is not a surprise.
+
+## 2026-10-16: UI sample picker
+
+- **Chose:** the UI can review one of the repository's sample files as well as an upload. It is
+  quicker in the viva, and it lets `tests/test_app.py` drive the real UI with Streamlit's `AppTest`.
+  The sample goes through the same `run()` as an upload.

@@ -1,7 +1,13 @@
 """pipeline.py - the one pipeline. main.py and app.py both call run().
 
     load -> parse -> detect -> (no hits: done, no model call)
-         -> guard -> context -> model (+tools) -> validate -> report
+         -> guard -> per chunk of hits: context -> model (+tools) -> validate
+         -> report
+
+A workflow with many hits is reviewed in chunks of at most MAX_HITS_PER_CALL,
+kept whole per job where possible, so no single reply has to cover dozens of
+findings. If any chunk fails, the whole run fails with that chunk's status:
+a half-reviewed file is not shown as if it were reviewed.
 """
 
 from __future__ import annotations
@@ -22,6 +28,29 @@ from reviewer.schema import Report, ReviewedFinding
 from reviewer.tools import ToolBox
 
 __all__ = ["InputRejected", "Result", "run"]
+
+MAX_HITS_PER_CALL = 25
+
+
+def chunk_hits(hits: list[Hit], size: int = MAX_HITS_PER_CALL) -> list[list[Hit]]:
+    """Group hits by job, then pack whole jobs into chunks of at most `size`.
+    A single job with more than `size` hits is split on its own."""
+    by_job: dict[str, list[Hit]] = {}
+    for h in hits:
+        by_job.setdefault(h.job, []).append(h)
+    chunks: list[list[Hit]] = []
+    current: list[Hit] = []
+    for job_hits in by_job.values():
+        if current and len(current) + len(job_hits) > size:
+            chunks.append(current)
+            current = []
+        while len(job_hits) > size:
+            chunks.append(job_hits[:size])
+            job_hits = job_hits[size:]
+        current.extend(job_hits)
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 @dataclass
@@ -47,14 +76,19 @@ def run(path: str | Path) -> Result:
 
     safe_text, _ = sanitize_workflow(loaded.text, wf.file)
     safe_lines = safe_text.split("\n")
-    context = build_context(wf, hits, safe_lines)
-    messages = build_messages(context, safe_text)
-    outcome = review_with_model(messages, ToolBox(wf, safe_lines), hits, context["hits"], loaded.text)
+    toolbox = ToolBox(wf, safe_lines)
+    chunks = chunk_hits(hits)
+    judged, notes = {}, []
+    for i, chunk in enumerate(chunks, start=1):
+        context = build_context(wf, chunk, safe_lines)
+        messages = build_messages(context, safe_text)
+        outcome = review_with_model(messages, toolbox, chunk, context["hits"], loaded.text)
+        if outcome.status != "ok":
+            where = f" (part {i} of {len(chunks)})" if len(chunks) > 1 else ""
+            return Result(outcome.status, None, hits=hits, message=outcome.reason + where)
+        judged.update({(f.rule_id, f.line_number): f for f in outcome.review.findings})
+        notes += outcome.notes
 
-    if outcome.status != "ok":
-        return Result(outcome.status, None, hits=hits, message=outcome.reason)
-
-    judged = {(f.rule_id, f.line_number): f for f in outcome.review.findings}
     findings = []
     for h in hits:
         j = judged[(h.rule_id, h.line)]
@@ -63,5 +97,5 @@ def run(path: str | Path) -> Result:
             line_number=h.line, code_excerpt=h.excerpt, exploitability=j.exploitability,
             severity=j.severity, issue=j.issue, attacker_scenario=j.attacker_scenario,
             suggested_fix=j.suggested_fix, confidence=j.confidence))
-    report = Report(file=wf.file, verdict=verdict_for(findings), findings=findings, notes=outcome.notes)
+    report = Report(file=wf.file, verdict=verdict_for(findings), findings=findings, notes=notes)
     return Result("ok", report, hits=hits)

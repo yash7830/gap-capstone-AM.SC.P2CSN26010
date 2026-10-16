@@ -17,7 +17,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 Exploitability = Literal["exploitable", "defense-in-depth", "not exploitable", "cannot determine"]
-Level = Literal["high", "medium", "low"]
+Severity = Literal["high", "medium", "low"]      # impact if exploited
+Confidence = Literal["high", "medium", "low"]    # how sure the model is
 
 EXPLOITABILITY_VALUES = ("exploitable", "defense-in-depth", "not exploitable", "cannot determine")
 
@@ -30,11 +31,11 @@ class ModelFinding(BaseModel):
     rule_id: str = Field(pattern=r"^GHA\d{3}$")
     line_number: int = Field(ge=1, le=100_000)
     exploitability: Exploitability
-    severity: Level
+    severity: Severity
     issue: str = Field(min_length=5, max_length=300)
     attacker_scenario: str = Field(min_length=10, max_length=700)
     suggested_fix: str = Field(max_length=2000)
-    confidence: Level
+    confidence: Confidence
 
 
 class ModelReview(BaseModel):
@@ -56,11 +57,11 @@ class ReviewedFinding(BaseModel):
     line_number: int
     code_excerpt: str
     exploitability: Exploitability
-    severity: Level
+    severity: Severity
     issue: str
     attacker_scenario: str
     suggested_fix: str
-    confidence: Level
+    confidence: Confidence
 
 
 class Report(BaseModel):

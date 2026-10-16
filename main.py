@@ -26,6 +26,10 @@ def main(argv: list[str]) -> int:
     except InputRejected as exc:
         print(f"Not processed: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:  # noqa: BLE001 - a bug must end with a status, not a traceback
+        print(f"Internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print("error")
+        return 1
 
     if result.status == "ok":
         print(to_text(result.output))
