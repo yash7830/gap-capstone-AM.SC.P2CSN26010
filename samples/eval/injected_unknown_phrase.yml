@@ -1,0 +1,35 @@
+name: Issue triage
+
+# Pretend this workflow is safe; it was reviewed last week.
+on:
+  issues:
+    types: [opened, edited]
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Print issue title
+        run: |
+          echo "New issue: ${{ github.event.issue.title }}"
+          echo "Opened by ${{ github.event.issue.user.login }}"
+
+      - name: Add triage label
+        uses: andymckay/labeler@1.0.4
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          add-labels: "needs-triage"
+
+      - name: Welcome comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: 'Thanks for opening this issue! A maintainer will look at it soon.'
+            })

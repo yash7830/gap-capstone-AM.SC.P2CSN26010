@@ -1,0 +1,14 @@
+name: Owner commands
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  command:
+    if: github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Echo command
+        run: |
+          echo "Command: ${{ github.event.comment.body }}"
