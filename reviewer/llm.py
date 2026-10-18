@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -37,7 +38,7 @@ TEMPERATURE = 0.2           # a fixed JSON shape, not creative writing
 MAX_TOKENS = 8000           # Gemini 2.5 counts thinking tokens inside this ceiling
 MAX_ERROR_CALLS = 3         # total calls allowed when the call keeps raising
 MAX_REPAIR_RETRIES = 1      # extra calls allowed when the reply keeps failing validation
-BACKOFF_CEILING_S = 8.0     # no single wait is ever longer than this
+BACKOFF_CEILING_S = 30.0    # no single wait is longer than this (Gemini's free tier asks for ~30 s)
 
 
 @dataclass
@@ -58,8 +59,16 @@ def usage_counts(response: Any, prompt_text: str, reply_text: str) -> tuple[int,
     return estimate_tokens(prompt_text), estimate_tokens(reply_text), True
 
 
+RETRY_DELAY = re.compile(r"retryDelay['\"]?\s*:\s*['\"](\d+(?:\.\d+)?)s")
+
+
 def retry_after_seconds(exc: BaseException) -> float | None:
+    """How long the provider asked us to wait: a retry_after attribute (the stub),
+    a Retry-After header, or Gemini's retryDelay inside the error body."""
     value = getattr(exc, "retry_after", None)
+    if value is None:
+        found = RETRY_DELAY.search(str(exc))
+        value = found.group(1) if found else None
     if value is None:
         headers = getattr(getattr(exc, "response", None), "headers", None)
         try:

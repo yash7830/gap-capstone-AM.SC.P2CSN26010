@@ -164,3 +164,13 @@ what I rejected, and why.
   no longer the model's fix, and a wrong guess would show the user broken advice as if it were checked.
 - **Chose:** one sentence in the prompt asking for shell commands in a `run: |` block, and a
   developer switch `REVIEWER_DEBUG=1` that prints a dropped fix to stderr, never to stdout or a file.
+
+## 2026-10-18: Honour Gemini's retryDelay on a 429
+
+- **What happened:** the first full EVAL run hit the free tier's quota after 26 calls ("You exceeded
+  your current quota"). Rows 9 (second run), 10, 15 and 16 ended `error`. That is the right
+  status, but it gave those rows no real answer.
+- **Chose:** `llm.retry_after_seconds` also reads Gemini's `retryDelay` from the error body, and
+  `BACKOFF_CEILING_S` rose from 8 to 30 seconds. **Why:** Gemini's free tier asks for about 30 seconds,
+  so three retries 2 to 5 seconds apart were bound to fail. The stub's `stub:ratelimit` (retry_after 1 s)
+  still ends `error` well inside the check script's 60-second limit.

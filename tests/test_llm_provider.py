@@ -92,3 +92,12 @@ def test_only_retryable_errors_are_retried(tmp_path, monkeypatch, code, calls):
 def test_retryable_rule():
     assert llm.is_retryable(Exception("network down"))          # no status code
     assert not llm.is_retryable(ProviderError(400))
+
+
+def test_gemini_retry_delay_is_read():
+    exc = ProviderError(429)
+    exc.args = ("Error code: 429 - [{'error': {'code': 429, 'details': [{'@type': "
+                "'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '27s'}]}}]",)
+    assert llm.retry_after_seconds(exc) == 27.0
+    assert llm.backoff_delay(1, 27.0) == 27.0
+    assert llm.backoff_delay(1, 600.0) == llm.BACKOFF_CEILING_S
