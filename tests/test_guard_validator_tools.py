@@ -215,3 +215,40 @@ def test_fix_repair_changes_no_words():
 ])
 def test_hopeless_fix_still_dropped(fix):
     assert clean_fix(fix) is None
+
+
+# ---- code checks the model's fix --------------------------------------------
+
+from reviewer.validator import SHA_NOTE, fix_problem  # noqa: E402
+
+
+@pytest.mark.parametrize("fix, reason", [
+    # what Groq gpt-oss-120b really suggested on 18 Oct: still injectable
+    ('run: |\n  echo "New issue: ${{ toJSON(github.event.issue.title) }}"', "attacker-controlled"),
+    ('uses: actions/github-script@v7\nwith:\n  script: |\n    const b = "${{ github.event.comment.body }}"', "attacker-controlled"),
+    # what Groq really suggested: 40 characters, but g-t are not hex
+    ("uses: andymckay/labeler@a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0", "not hexadecimal"),
+    # what Gemini really suggested on 18 Oct
+    ("uses: some-org/some-action@0123456789abcdef0123456789abcdef01234567 # v2", "placeholder"),
+])
+def test_bad_fix_rejected(fix, reason):
+    assert reason in fix_problem(fix)
+
+
+@pytest.mark.parametrize("fix", [
+    '- name: Print\n  env:\n    TITLE: ${{ github.event.issue.title }}\n  run: |\n    echo "$TITLE"',
+    "uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2",
+    "permissions:\n  contents: read",
+    'run: echo "${{ github.sha }}"',
+])
+def test_good_fix_accepted(fix):
+    assert fix_problem(fix) is None
+
+
+def test_still_vulnerable_fix_dropped_with_note(ctx):
+    loaded, _, hits = ctx
+    data = json.loads(VALID)
+    data["findings"][2]["suggested_fix"] = 'run: |\n  echo "${{ toJSON(github.event.issue.title) }}"'
+    c = check_reply(json.dumps(data), hits, loaded.text)
+    assert c.status == "ok" and c.review.findings[2].suggested_fix == ""
+    assert any("attacker-controlled" in n for n in c.notes) and SHA_NOTE in c.notes

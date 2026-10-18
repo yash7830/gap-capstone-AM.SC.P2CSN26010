@@ -187,3 +187,20 @@ what I rejected, and why.
 - **Changed:** `llm._tool_call_dict` now copies back only the fields in `PASS_BACK`
   (`extra_content`, Gemini's thought signature). Before, it copied every extra field, and Groq's
   gpt-oss adds `reasoning`, which it may refuse to receive. Tested with a fake Groq reply.
+
+## 2026-10-18: Code checks the model's fixes with the app's own rules
+
+- **What happened:** testing the Groq backup (`openai/gpt-oss-120b`) on `sample_ok.yml` ended `ok`
+  with sensible judgements, but two of its fixes were wrong. For GHA002 it suggested
+  `echo "New issue: ${{ toJSON(github.event.issue.title) }}"`, which is still a script injection
+  (`toJSON` does not stop `$(...)` inside double quotes). Its "pinned SHAs" contained letters g to t,
+  so they were not commits at all. Gemini had already suggested `0123456789abcdef…` in EVAL row 9.
+  All of these were valid YAML, so the app showed them.
+- **Chose:** `validator.fix_problem` runs on every fix that parses. It drops the fix, with a note
+  saying why, if a `run:` or `script:` in it still holds an attacker-controlled `${{ }}` (the same
+  `is_untrusted` check GHA002 uses), if a `uses:` ref is 40 characters but not hexadecimal, or if it
+  is an obvious placeholder. Any kept fix that contains a SHA gets one note: SHAs are not verified.
+- **Why code, not a better prompt:** a prompt asks; this check proves. It is the same idea as the
+  findings: code decides what is true, and the model explains.
+- **Not done:** checking that a well-formed SHA is the real commit of that tag. That needs the GitHub
+  API (SECURITY.md, "more time").

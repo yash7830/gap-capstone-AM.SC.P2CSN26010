@@ -24,7 +24,8 @@ from pydantic import ValidationError
 from ruamel.yaml import YAML
 
 from reviewer.guard import check_output
-from reviewer.rules import Hit
+from reviewer.parser import EXPR
+from reviewer.rules import Hit, is_untrusted
 from reviewer.schema import ModelReview
 
 
@@ -98,6 +99,50 @@ def clean_fix(fix: str) -> str | None:
     return None
 
 
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+PLACEHOLDER_SHA = re.compile(r"0123456789|123456789a|abcdef0|fedcba|(.)\1{5,}|a1b2c3|deadbeef", re.I)
+SHA_IN_TEXT = re.compile(r"\b[0-9a-f]{40}\b")
+SHA_NOTE = ("Commit SHAs in suggested fixes are not checked against GitHub. "
+            "Look each one up on the action's releases page before using it.")
+
+
+def _walk(node, key=None):
+    """Every (key, value) pair in a parsed YAML snippet, at any depth."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield str(k), v
+            yield from _walk(v, k)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk(v, key)
+
+
+def fix_problem(fix: str) -> str | None:
+    """Why a (valid YAML) fix must not be shown, or None if nothing is wrong.
+
+    Code checks the model's fix with the app's own rules:
+      - a run: or github-script script: that still holds an attacker-controlled
+        ${{ }} expression is the same flaw, not a fix;
+      - a uses: ref that is 40 characters but not hexadecimal is not a commit,
+        and an obvious placeholder (0123456789abcdef...) is invented.
+    """
+    try:
+        data = YAML(typ="safe", pure=True).load(fix)
+    except Exception:  # noqa: BLE001 - clean_fix already proved it parses; be safe anyway
+        return "it is not valid YAML"
+    for key, value in _walk(data):
+        if key in ("run", "script") and isinstance(value, str):
+            if any(is_untrusted(e) for e in EXPR.findall(value)):
+                return "it still puts an attacker-controlled value inside a script"
+        if key == "uses" and isinstance(value, str) and "@" in value:
+            ref = value.split("@", 1)[1].split()[0]
+            if len(ref) == 40 and not SHA40.match(ref):
+                return f"'{ref[:12]}...' is not a commit SHA (not hexadecimal)"
+            if SHA40.match(ref) and PLACEHOLDER_SHA.search(ref):
+                return f"'{ref[:12]}...' is a made-up placeholder SHA"
+    return None
+
+
 def check_reply(content: str, hits: list[Hit], source_text: str) -> Checked:
     # 1. JSON at all?
     try:
@@ -150,12 +195,15 @@ def check_reply(content: str, hits: list[Hit], source_text: str) -> Checked:
         if not f.suggested_fix.strip():
             continue
         cleaned = clean_fix(f.suggested_fix)
-        if cleaned is None:
+        problem = "it was not valid YAML" if cleaned is None else fix_problem(cleaned)
+        if problem:
             if os.getenv("REVIEWER_DEBUG"):        # developer switch: see what was dropped (stderr only)
                 print(f"[debug] dropped fix for {f.rule_id} line {f.line_number}:\n{f.suggested_fix}",
                       file=sys.stderr)
             f.suggested_fix = ""
-            notes.append(f"Suggested fix for {f.rule_id} line {f.line_number} was dropped: it was not valid YAML.")
+            notes.append(f"Suggested fix for {f.rule_id} line {f.line_number} was dropped: {problem}.")
         else:
             f.suggested_fix = cleaned
+    if any(SHA_IN_TEXT.search(f.suggested_fix) for f in review.findings):
+        notes.append(SHA_NOTE)
     return Checked("ok", review=review, notes=notes)
