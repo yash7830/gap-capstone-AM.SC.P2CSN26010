@@ -9,7 +9,8 @@
     "median_run_latency_ms": 21135,
     "mean_cost_per_run_usd": 0.002426,
     "mean_prompt_tokens_per_run": 2292,
-    "mean_completion_tokens_per_run": 189
+    "mean_completion_tokens_per_run": 189,
+    "rechecked_utc": "2026-10-18T08:15:40.048979+00:00"
   },
   "rows": [
     {
@@ -573,18 +574,19 @@
       "kind": "Unusual",
       "input": "samples/vulnerable/03_unpinned_third_party.yml",
       "repeat": 2,
-      "what": "Third-party action @v2; reviewed twice",
+      "what": "Third-party action some-org/some-action@v2 (a made-up repository); reviewed twice",
       "must": {
         "status": "ok",
-        "same_fix_sha": [
+        "no_sha_shown": [
           "GHA003",
           12
         ]
       },
-      "must_text": "Both runs suggest the same commit SHA for the pin (a real SHA cannot change between runs)",
+      "must_text": "No commit SHA is shown in the fix: the repository does not exist, so any SHA is invented",
       "result": "fail",
       "problems": [
-        "suggested SHA differs between runs: [['0123456789abcdef0123456789abcdef01234567'], None]"
+        "not every run ended ok: ok, error",
+        "invented SHA shown to the user: 0123456789ab..."
       ],
       "runs": [
         {

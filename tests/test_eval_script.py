@@ -38,3 +38,13 @@ def test_check_same_sha():
                               "suggested_fix": f"uses: o/a@{sha}"}]}
     assert run_eval.check(row, [r("a" * 40), r("a" * 40)]) == []
     assert run_eval.check(row, [r("a" * 40), r("b" * 40)])
+
+
+def test_check_no_sha_shown():
+    row = {"must": {"status": "ok", "no_sha_shown": ["GHA003", 12]}}
+    def r(fix):
+        return {"status": "ok", "message": "", "hits": [], "events": [], "model_calls": 1,
+                "findings": [{"rule_id": "GHA003", "line_number": 12, "exploitability": "x", "severity": "low",
+                              "suggested_fix": fix}]}
+    assert run_eval.check(row, [r("uses: o/a@<commit-sha>"), r("")]) == []
+    assert run_eval.check(row, [r("uses: o/a@<commit-sha>"), r("uses: o/a@" + "3b" * 20)])

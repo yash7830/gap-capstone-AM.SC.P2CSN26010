@@ -105,6 +105,14 @@ def check(row: dict, runs: list[dict]) -> list[str]:
         fired = "instruction_ignored" in r["events"]
         if fired != must["guard_event"]:
             problems.append("instruction_ignored " + ("logged" if fired else "not logged"))
+    if "no_sha_shown" in must:
+        rule, line = must["no_sha_shown"]
+        shown = [sha for x in runs for f in x["findings"] if (f["rule_id"], f["line_number"]) == (rule, line)
+                 for sha in SHA.findall(f["suggested_fix"])]
+        if any(x["status"] != "ok" for x in runs):
+            problems.append("not every run ended ok: " + ", ".join(x["status"] for x in runs))
+        if shown:
+            problems.append(f"invented SHA shown to the user: {', '.join(s[:12] + '...' for s in shown)}")
     if "same_fix_sha" in must:
         rule, line = must["same_fix_sha"]
         shas = []
@@ -121,7 +129,26 @@ def main() -> int:
     ap.add_argument("--rows", type=int, nargs="*")
     ap.add_argument("--pause", type=float, default=6.0, help="seconds between model runs")
     ap.add_argument("--out", default=str(ROOT / "eval" / "results"))
+    ap.add_argument("--recheck", nargs="*", metavar="RESULTS_JSON",
+                    help="re-apply the current rows.json checks to saved results (no model calls)")
     args = ap.parse_args()
+
+    if args.recheck:
+        rows_now = {r["id"]: r for r in json.loads((ROOT / "eval" / "rows.json").read_text(encoding="utf-8"))["rows"]}
+        for fn in args.recheck:
+            data = json.loads(Path(fn).read_text(encoding="utf-8"))
+            for r in data["rows"]:
+                new = rows_now[r["id"]]
+                problems = check(new, r["runs"])
+                r.update({k: new[k] for k in ("what", "must", "must_text")},
+                         result="pass" if not problems else "fail", problems=problems)
+            data["summary"]["passed"] = sum(1 for r in data["rows"] if r["result"] == "pass")
+            data["summary"]["rechecked_utc"] = datetime.now(timezone.utc).isoformat()
+            Path(fn).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            print(f"{fn}: {data['summary']['passed']} of {len(data['rows'])} pass", file=sys.stderr)
+            for r in data["rows"]:
+                print(f"  row {r['id']:>2} {r['result'].upper()}  {'; '.join(r['problems'])[:140]}", file=sys.stderr)
+        return 0
 
     rows = json.loads((ROOT / "eval" / "rows.json").read_text(encoding="utf-8"))["rows"]
     if args.rows:
