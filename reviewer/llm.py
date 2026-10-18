@@ -95,18 +95,24 @@ def is_retryable(exc: BaseException) -> bool:
     return code is None or code == 429 or code >= 500
 
 
+#: Provider fields that must go back unchanged in the next request.
+PASS_BACK = ("extra_content",)
+
+
 def _tool_call_dict(call: Any) -> dict:
     """One tool call, as it goes back in the assistant message.
 
     Kept EXACTLY as the provider sent it, extra fields included. Gemini 3 puts
     a thought signature in `extra_content` and rejects the next request (400)
-    if it is missing.
+    if it is missing. Only the fields in PASS_BACK are copied: other providers
+    add their own (Groq's gpt-oss returns `reasoning`) and may reject them.
     """
-    data = call.model_dump(exclude_none=True) if hasattr(call, "model_dump") else {}
+    dumped = call.model_dump(exclude_none=True) if hasattr(call, "model_dump") else {}
     fn = getattr(call, "function", None)
-    data.update(id=str(getattr(call, "id", "")), type="function",
-                function={"name": str(getattr(fn, "name", "")),
-                          "arguments": str(getattr(fn, "arguments", "") or "")})
+    data = {"id": str(getattr(call, "id", "")), "type": "function",
+            "function": {"name": str(getattr(fn, "name", "")),
+                         "arguments": str(getattr(fn, "arguments", "") or "")}}
+    data.update({k: dumped[k] for k in PASS_BACK if k in dumped})
     return data
 
 
@@ -137,7 +143,8 @@ def call_model(client: Any, model_name: str, messages: list[dict], *, attempt: i
         try:
             message = response.choices[0].message
             content = getattr(message, "content", None)
-            message_extra = dict(getattr(message, "model_extra", None) or {})
+            extra = getattr(message, "model_extra", None) or {}
+            message_extra = {k: extra[k] for k in PASS_BACK if k in extra}
             for call in getattr(message, "tool_calls", None) or []:
                 raw_calls.append(_tool_call_dict(call))
                 fn = raw_calls[-1]["function"]

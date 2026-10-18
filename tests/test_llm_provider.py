@@ -101,3 +101,26 @@ def test_gemini_retry_delay_is_read():
     assert llm.retry_after_seconds(exc) == 27.0
     assert llm.backoff_delay(1, 27.0) == 27.0
     assert llm.backoff_delay(1, 600.0) == llm.BACKOFF_CEILING_S
+
+
+def test_other_provider_extras_not_sent_back(tmp_path, monkeypatch):
+    """Groq's gpt-oss adds `reasoning`; it must not be echoed into the next request."""
+    calls = []
+
+    class FakeGroq:
+        chat = completions = None
+
+        def create(self, **kw):
+            calls.append(kw)
+            if len(calls) == 1:
+                return completion({"content": None, "reasoning": "thinking...", "tool_calls": [{
+                    "id": "t1", "type": "function",
+                    "function": {"name": "get_rule", "arguments": '{"rule_id": "GHA002"}'}}]})
+            asst = [m for m in kw["messages"] if m.get("role") == "assistant"][0]
+            assert "reasoning" not in asst and set(asst["tool_calls"][0]) == {"id", "type", "function"}
+            return completion({"content": VALID})
+
+    fake = FakeGroq()
+    fake.chat = fake.completions = fake
+    monkeypatch.setattr(llm, "get_client", lambda: fake)
+    assert run(SAMPLES / "inputs" / "sample_ok.yml").status == "ok" and len(calls) == 2

@@ -174,3 +174,16 @@ what I rejected, and why.
   `BACKOFF_CEILING_S` rose from 8 to 30 seconds. **Why:** Gemini's free tier asks for about 30 seconds,
   so three retries 2 to 5 seconds apart were bound to fail. The stub's `stub:ratelimit` (retry_after 1 s)
   still ends `error` well inside the check script's 60-second limit.
+
+## 2026-10-18: Backup providers, and only pass back the fields a provider needs
+
+- **Chose:** three backups, all switched in `.env` with no code change:
+  1. `gemini-3.1-flash-lite` on the same key, which has its own free-tier quota;
+  2. Groq `openai/gpt-oss-120b` (three `.env` lines);
+  3. the stub, for any demo that does not need a real judgement.
+- **Rejected:** automatic fallback to a second provider inside the app. It would make a stub run on
+  my laptop quietly reach Groq whenever backup variables were in `.env`, so the viva prediction "stub:error
+  ends error" would come out wrong. A manual switch is one line and is easy to explain.
+- **Changed:** `llm._tool_call_dict` now copies back only the fields in `PASS_BACK`
+  (`extra_content`, Gemini's thought signature). Before, it copied every extra field, and Groq's
+  gpt-oss adds `reasoning`, which it may refuse to receive. Tested with a fake Groq reply.
