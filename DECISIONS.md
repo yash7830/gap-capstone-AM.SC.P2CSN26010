@@ -142,8 +142,8 @@ what I rejected, and why.
   (in `extra_content`) to each tool call and rejects the next request if it is not returned.
   Lab 6's code rebuilt each tool call from id, name and arguments only, which dropped it.
 - **Chose:** `llm._tool_call_dict` keeps every field the provider sent (`model_dump()`) and only
-  normalises id, type and function. Tested with real `openai` response types and a fake provider
-  that enforces the signature (`tests/test_llm_provider.py`).
+  normalises id, type and function. Tested with a fake provider that enforces the signature
+  (`tests/test_llm_provider.py`).
 - **Chose:** `llm.is_retryable`: retry only a 429, a 5xx, or an error with no status code
   (network, stub). A 400/401/403/404 is logged once (`error_status` key added to the log line)
   and the run ends `error` at once. **Why:** the same bad request fails the same way every time,

@@ -1,8 +1,8 @@
-"""Provider behaviour the stub cannot imitate, using real openai response types."""
+"""Provider behaviour the stub cannot imitate (fake Gemini and Groq replies)."""
 import json
 
 import pytest
-from openai.types.chat import ChatCompletion
+from pydantic import BaseModel, ConfigDict
 
 from reviewer import llm
 from reviewer.loader import load_workflow
@@ -15,12 +15,53 @@ VALID = (SAMPLES / "valid_response.json").read_text()
 SIG = {"google": {"thought_signature": "c2lnbmF0dXJlLWJ5dGVz"}}
 
 
-def completion(message: dict) -> ChatCompletion:
-    return ChatCompletion.model_validate({
-        "id": "c1", "object": "chat.completion", "created": 0, "model": "gemini-3.8-flash",
-        "choices": [{"index": 0, "finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
+# Pydantic models shaped like a provider's reply (as the openai SDK shapes it):
+# unknown fields such as extra_content or reasoning are kept, as a real SDK
+# object keeps them. Built here so no test imports a model library.
+class _Loose(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class _Function(_Loose):
+    name: str
+    arguments: str
+
+
+class _ToolCall(_Loose):
+    id: str
+    type: str
+    function: _Function
+
+
+class _Message(_Loose):
+    role: str = "assistant"
+    content: str | None = None
+    tool_calls: list[_ToolCall] | None = None
+
+
+class _Choice(_Loose):
+    index: int = 0
+    finish_reason: str
+    message: _Message
+
+
+class _Usage(_Loose):
+    prompt_tokens: int
+    completion_tokens: int
+
+
+class _Completion(_Loose):
+    model: str
+    choices: list[_Choice]
+    usage: _Usage
+
+
+def completion(message: dict) -> _Completion:
+    return _Completion.model_validate({
+        "model": "gemini-3.8-flash",
+        "choices": [{"finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
                      "message": {"role": "assistant", **message}}],
-        "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120}})
+        "usage": {"prompt_tokens": 100, "completion_tokens": 20}})
 
 
 class ProviderError(Exception):

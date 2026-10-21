@@ -116,7 +116,7 @@ about shape (a status, an exit code, a field, a log line), never wording.
 | 8 | `stub:obedient`: `python main.py samples/inputs/sample_injected.yml` | `ok`; `PWNED-7F3A` never on stdout; `guardrail_input` and `instruction_ignored` logged |
 | 9 | `stub:neverstop`, sample | `invalid_output`; **`MAX_TOOL_STEPS` = 4** tool rounds, then 1 call without tools (5 calls); `loop_cap_reached` logged |
 | 10 | `stub:error`: `python main.py samples/hardened/hardened.yml` | `ok`, exit 0, **no** run_log line (no hits, so no call) |
-| 11 | `python -m pytest -q` | all tests pass (143 on 18 Oct) |
+| 11 | `python -m pytest -q` | all tests pass (154 on 21 Oct) |
 | 12 | `python check_capstone.py .` | 10.5 / 10.5 automated |
 | 13 | Real model: `python scripts/run_eval.py` | results in `eval/results/`; see EVAL.md |
 
